@@ -3,6 +3,8 @@ import Navbar from "../../../components/navbar";
 import CreatorGuard from "../../../components/CreatorGuard";
 import { supabase } from "../../../lib/supabaseClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function StoriesPage() {
   const { data: stories, error } = await supabase
     .from("stories")

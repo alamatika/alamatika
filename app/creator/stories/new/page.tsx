@@ -94,7 +94,6 @@ export default function NewStory() {
       alert("Story created!");
 
       router.push("/creator/stories");
-      router.refresh();
 
     } finally {
       setSaving(false);
