@@ -55,7 +55,7 @@ export const metadata: Metadata = {
   ],
 
   icons: {
-    icon: "/favicon.ico",
+    icon: "/alamatika-logo.png",
   },
 
   openGraph: {
