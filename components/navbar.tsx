@@ -290,7 +290,7 @@ function handleLogoClick() {
         <Link href="/" className="hover:text-yellow-400">Home</Link>
         <Link href="/read" className="hover:text-yellow-400">Read</Link>
         <Link href="/characters" className="hover:text-yellow-400">Characters</Link>
-        <Link href="/lore" className="hover:text-yellow-400">Lore</Link>
+        <Link href="/watch" className="hover:text-yellow-400">Watch</Link>
         <Link href="/news" className="hover:text-yellow-400">News</Link>
         <Link href="/community" className="hover:text-yellow-400">Community</Link>
         <div
@@ -531,9 +531,9 @@ function handleLogoClick() {
       Characters
     </Link>
 
-    <Link href="/lore" onClick={() => setMobileMenuOpen(false)}>
-      Lore
-    </Link>
+    <Link href="/watch" onClick={() => setMobileMenuOpen(false)}>
+  Watch
+</Link>
 
     <Link href="/news" onClick={() => setMobileMenuOpen(false)}>
       News

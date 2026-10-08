@@ -130,7 +130,7 @@ useEffect(() => {
         <p className="mt-4 text-gray-400 leading-8">
           This is the official Alamatika website.
           <br />
-          We will never ask for payments through private messages,
+          We will never ask for payments through private messages outide this website,
           unofficial accounts, or unofficial websites.
           <br /><br />
           Please refer only to the official links published here.

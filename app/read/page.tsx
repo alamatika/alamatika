@@ -1,6 +1,15 @@
+import type { Metadata } from "next";
 import { createSupabaseServerClient } from "../../lib/supabaseServer";
 import Navbar from "../../components/navbar";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Stories",
+  alternates: {
+    canonical: "/read",
+  },
+};
+
 
 export default async function Read() {
   const supabase = await createSupabaseServerClient();

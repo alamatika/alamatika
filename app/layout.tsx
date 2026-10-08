@@ -13,13 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.alamatika.com"),
+
   title: {
     default: "Alamatika",
     template: "%s | Alamatika",
   },
 
   description:
-    "Read Alamatika, a Filipino mythology manga inspired by ancient legends, gods, spirits, and forgotten tales.",
+    "Alamatika is an indipendant manga website listing Ai assisted fictional stories.",
 
   keywords: [
     "Alamatika",
@@ -61,7 +63,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Alamatika",
     description:
-      "Read Alamatika, a Filipino mythology manga inspired by ancient legends.",
+      "Alamatika is an indipendant manga website listing Ai assisted fictional stories..",
     images: ["/logos/alamatika-logo-gold1.png"],
   },
     verification: {

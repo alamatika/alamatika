@@ -1,14 +1,54 @@
-
+import type { Metadata } from "next";
 import { createSupabaseServerClient } from "../../../../lib/supabaseServer";
 import Navbar from "../../../../components/navbar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+
 
 type Props = {
   params: Promise<{
     storyId: string;
   }>;
 };
+
+export async function generateMetadata({
+  params,
+}: Props): Promise<Metadata> {
+  const { storyId } = await params;
+
+  const supabase = await createSupabaseServerClient();
+
+  const { data: story } = await supabase
+    .from("stories")
+    .select("title, description, cover_image")
+    .eq("id", storyId)
+    .eq("published", true)
+    .single();
+
+  if (!story) {
+    return {
+      title: "Story",
+      alternates: {
+        canonical: `/read/story/${storyId}`,
+      },
+    };
+  }
+
+  return {
+    title: story.title,
+    description: story.description ?? undefined,
+    alternates: {
+      canonical: `/read/story/${storyId}`,
+    },
+    openGraph: {
+      title: story.title,
+      description: story.description ?? undefined,
+      images: story.cover_image
+        ? [story.cover_image]
+        : undefined,
+    },
+  };
+}
 
 export default async function StoryReaderPage({ params }: Props) {
   const { storyId } = await params;

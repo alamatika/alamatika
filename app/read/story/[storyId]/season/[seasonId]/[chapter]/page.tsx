@@ -1,4 +1,4 @@
-
+import type { Metadata } from "next";
 import { createSupabaseServerClient } from "../../../../../../../lib/supabaseServer";
 import Navbar from "../../../../../../../components/navbar";
 import ChapterNavigation from "../../../../../../../components/ChapterNavigation";
@@ -16,6 +16,54 @@ type Props = {
     chapter: string;
   }>;
 };
+
+export async function generateMetadata({
+  params,
+}: Props): Promise<Metadata> {
+  const {
+    storyId,
+    seasonId,
+    chapter,
+  } = await params;
+
+  const chapterNumber = Number(
+    chapter.replace("chapter-", "")
+  );
+
+  if (
+    !Number.isFinite(chapterNumber) ||
+    chapterNumber <= 0
+  ) {
+    return {
+      title: "Chapter",
+      alternates: {
+        canonical: `/read/story/${storyId}/season/${seasonId}/${chapter}`,
+      },
+    };
+  }
+
+  const supabase =
+    await createSupabaseServerClient();
+
+  const { data: chapterData } =
+    await supabase
+      .from("chapters")
+      .select("title")
+      .eq("season_id", seasonId)
+      .eq("chapter", chapterNumber)
+      .eq("published", true)
+      .maybeSingle();
+
+  const canonical =
+    `/read/story/${storyId}/season/${seasonId}/${chapter}`;
+
+  return {
+    title: chapterData?.title ?? `Chapter ${chapterNumber}`,
+    alternates: {
+      canonical,
+    },
+  };
+}
 
 export default async function SeasonChapterPage({
   params,
