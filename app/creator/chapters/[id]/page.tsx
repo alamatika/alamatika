@@ -153,6 +153,56 @@ export default function EditChapter() {
   }
 }
 
+function isR2PageUrl(url: string): boolean {
+  return (
+    url.startsWith(
+      "https://pub-402ca3839b3c404ab35bee58824d4abd.r2.dev/"
+    ) ||
+    url.startsWith(
+      "https://media.alamatika.com/"
+    )
+  );
+}
+
+async function removeR2Page(path: string): Promise<boolean> {
+  if (!path) return false;
+
+  try {
+    const isPublicUrl = path.startsWith("http");
+
+    const response = await fetch(
+      "/api/creator/r2-page-delete",
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          isPublicUrl
+            ? { publicUrl: path }
+            : { path }
+        ),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      console.error(
+        "R2 page cleanup failed:",
+        result?.error
+      );
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    console.error("R2 page cleanup error:", error);
+    return false;
+  }
+}
+
   /*
    * Upload a new chapter cover.
    *
@@ -251,9 +301,9 @@ export default function EditChapter() {
   if (!files || files.length === 0) return;
 
   const newlyUploaded: {
-      bucket: "pages" | "premium-pages";
-      path: string;
-    }[] = [];
+  bucket: "pages" | "premium-pages" | "r2-pages";
+  path: string;
+}[] = [];
 
   try {
     setUploading(true);
@@ -329,68 +379,40 @@ export default function EditChapter() {
           path: result.path,
         });
 
-      } else {
-        /*
-         * FREE CHAPTER
-         */
-        const extension =
-          file.name
-            .split(".")
-            .pop()
-            ?.toLowerCase() || "jpg";
+        } else {
+  /*
+   * FREE CHAPTER - CLOUDFLARE R2
+   */
+  const formData = new FormData();
 
-        const fileName =
-          `chapter-${chapterNumber}-page-${String(
-            pageNumber
-          ).padStart(
-            2,
-            "0"
-          )}-${crypto.randomUUID()}.${extension}`;
+  formData.append("file", compressed);
+  formData.append("chapterNumber", chapterNumber);
+  formData.append("pageNumber", String(pageNumber));
 
-        const previewUrl =
-          URL.createObjectURL(file);
+  const response = await fetch(
+    "/api/creator/r2-page-upload",
+    {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    }
+  );
 
-        updatedPages.push(
-          previewUrl
-        );
+  const result = await response.json();
 
-        setPageImages([
-          ...updatedPages,
-        ]);
+  if (!response.ok) {
+    throw new Error(
+      result?.error ?? "Failed to upload chapter page to R2."
+    );
+  }
 
-        const { error } =
-          await supabase.storage
-            .from("pages")
-            .upload(
-              fileName,
-              compressed
-            );
+  updatedPages.push(result.publicUrl);
+  updatedPaths.push(result.publicUrl);
 
-        if (error) {
-          throw new Error(
-            error.message
-          );
-        }
-
-        const { data } =
-          supabase.storage
-            .from("pages")
-            .getPublicUrl(
-              fileName
-            );
-
-        updatedPages[
-          updatedPages.length - 1
-        ] = data.publicUrl;
-
-        updatedPaths.push(
-          data.publicUrl
-        );
-
-        newlyUploaded.push({
-          bucket: "pages",
-          path: fileName,
-        });
+  newlyUploaded.push({
+    bucket: "r2-pages",
+    path: result.path,
+  });
       }
 
       setPageImages([
@@ -426,20 +448,15 @@ export default function EditChapter() {
      * Clean up anything uploaded during
      * this attempt.
      */
-    for (const uploaded of newlyUploaded) {
-      if (
-        uploaded.bucket ===
-        "premium-pages"
-      ) {
-        await removePremiumPage(
-          uploaded.path
-        );
-      } else {
-        await removePublicPage(
-  uploaded.path
-);
-      }
-    }
+   for (const uploaded of newlyUploaded) {
+  if (uploaded.bucket === "r2-pages") {
+    await removeR2Page(uploaded.path);
+  } else if (uploaded.bucket === "premium-pages") {
+    await removePremiumPage(uploaded.path);
+  } else {
+    await removePublicPage(uploaded.path);
+  }
+}
 
     setUploading(false);
 
@@ -562,16 +579,19 @@ export default function EditChapter() {
     }
   }
 
-  /*
+   /*
    * FREE / PUBLIC PAGE
    */
   else if (imageUrl) {
-    await removeStorageFile(
-      imageUrl,
-      "pages"
-    );
+    if (isR2PageUrl(imageUrl)) {
+      await removeR2Page(imageUrl);
+    } else {
+      await removeStorageFile(
+        imageUrl,
+        "pages"
+      );
+    }
   }
-
   /*
    * Keep image previews and storage paths
    * synchronized.
@@ -737,77 +757,59 @@ export default function EditChapter() {
     }
 
     /*
-     * FREE / PUBLIC PAGE
+     * FREE / PUBLIC PAGE - CLOUDFLARE R2
      */
-    const fileName =
-      `chapter-${chapterNumber}-page-${String(
-        index + 1
-      ).padStart(
-        2,
-        "0"
-      )}-${crypto.randomUUID()}.${extension}`;
+    const formData = new FormData();
 
-    const { error } =
-      await supabase.storage
-        .from("pages")
-        .upload(
-          fileName,
-          compressed
-        );
+    formData.append("file", compressed);
+    formData.append("chapterNumber", chapterNumber);
+    formData.append("pageNumber", String(index + 1));
 
-    if (error) {
-      alert(error.message);
+    const response = await fetch(
+      "/api/creator/r2-page-upload",
+      {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      alert(
+        result?.error ?? "Failed to replace chapter page."
+      );
       return;
     }
 
-    const { data } =
-      supabase.storage
-        .from("pages")
-        .getPublicUrl(
-          fileName
-        );
+    const updatedPages = [...pageImages];
+    const updatedPaths = [...pagePaths];
 
-    const updatedPages = [
-      ...pageImages,
-    ];
+    updatedPages[index] = result.publicUrl;
+    updatedPaths[index] = result.publicUrl;
 
-    const updatedPaths = [
-      ...pagePaths,
-    ];
-
-    updatedPages[index] =
-      data.publicUrl;
-
-    updatedPaths[index] =
-      data.publicUrl;
-
-    setPageImages(
-      updatedPages
-    );
-
-    setPagePaths(
-      updatedPaths
-    );
-
-    setHasUnsavedChanges(
-      true
-    );
+    setPageImages(updatedPages);
+    setPagePaths(updatedPaths);
+    setHasUnsavedChanges(true);
 
     /*
-     * Delete old public file only
-     * after new upload succeeds.
+     * Delete old file only after
+     * the new R2 upload succeeds.
      */
-    if (
-      oldPagePath.startsWith("http")
-    ) {
-      await removeStorageFile(
-        oldPagePath,
-        "pages"
-      );
+    if (oldPagePath.startsWith("http")) {
+      if (isR2PageUrl(oldPagePath)) {
+        await removeR2Page(oldPagePath);
+      } else {
+        await removeStorageFile(
+          oldPagePath,
+          "pages"
+        );
+      }
     }
 
     alert(
-      `Page ${index + 1} replaced!`
+      `Page $DIL1 replaced!`
     );
 
   } catch (error) {
@@ -838,9 +840,9 @@ export default function EditChapter() {
   }
 
   const uploadedFiles: {
-    bucket: "pages" | "premium-pages";
-    path: string;
-  }[] = [];
+  bucket: "pages" | "premium-pages" | "r2-pages";
+  path: string;
+}[] = [];
 
   try {
     setUploading(true);
@@ -930,57 +932,41 @@ export default function EditChapter() {
           path: result.path,
         });
 
-      } else {
+            } else {
         // ----------------------------------------
-        // FREE
+        // FREE - CLOUDFLARE R2
         // ----------------------------------------
 
-        const extension =
-          file.name
-            .split(".")
-            .pop()
-            ?.toLowerCase() || "jpg";
+        const formData = new FormData();
 
-        const fileName =
-          `chapter-${chapterNumber}-page-${String(
-            pageNumber
-          ).padStart(
-            2,
-            "0"
-          )}-${crypto.randomUUID()}.${extension}`;
+        formData.append("file", compressed);
+        formData.append("chapterNumber", chapterNumber);
+        formData.append("pageNumber", String(pageNumber));
 
-        const { error } =
-          await supabase.storage
-            .from("pages")
-            .upload(
-              fileName,
-              compressed
-            );
+        const response = await fetch(
+          "/api/creator/r2-page-upload",
+          {
+            method: "POST",
+            credentials: "include",
+            body: formData,
+          }
+        );
 
-        if (error) {
+        const result = await response.json();
+
+        if (!response.ok) {
           throw new Error(
-            error.message
+            result?.error ??
+              `Failed to upload page ${pageNumber}.`
           );
         }
 
-        const { data } =
-          supabase.storage
-            .from("pages")
-            .getPublicUrl(
-              fileName
-            );
-
-        newPages.push(
-          data.publicUrl
-        );
-
-        newPaths.push(
-          data.publicUrl
-        );
+        newPages.push(result.publicUrl);
+        newPaths.push(result.publicUrl);
 
         uploadedFiles.push({
-          bucket: "pages",
-          path: fileName,
+          bucket: "r2-pages",
+          path: result.path,
         });
       }
 
@@ -1001,12 +987,12 @@ export default function EditChapter() {
     // 3. Delete OLD pages
     // ----------------------------------------
 
-    for (const oldPath of oldPaths) {
+        for (const oldPath of oldPaths) {
       if (!oldPath) continue;
 
-      if (
-        oldPath.startsWith("http")
-      ) {
+     if (isR2PageUrl(oldPath)) {
+        await removeR2Page(oldPath);
+      } else if (oldPath.startsWith("http")) {
         await removePublicPage(
           getStoragePath(
             oldPath,
@@ -1014,9 +1000,7 @@ export default function EditChapter() {
           ) ?? ""
         );
       } else {
-        await removePremiumPage(
-          oldPath
-        );
+        await removePremiumPage(oldPath);
       }
     }
 
@@ -1033,18 +1017,13 @@ export default function EditChapter() {
 
     // Clean up newly uploaded files
     // if anything failed.
-    for (const uploaded of uploadedFiles) {
-      if (
-        uploaded.bucket ===
-        "premium-pages"
-      ) {
-        await removePremiumPage(
-          uploaded.path
-        );
+        for (const uploaded of uploadedFiles) {
+      if (uploaded.bucket === "r2-pages") {
+        await removeR2Page(uploaded.path);
+      } else if (uploaded.bucket === "premium-pages") {
+        await removePremiumPage(uploaded.path);
       } else {
-        await removePublicPage(
-          uploaded.path
-        );
+        await removePublicPage(uploaded.path);
       }
     }
 
@@ -1327,13 +1306,17 @@ setPageImages(displayPages);
         continue;
       }
 
-      /*
+           /*
        * FREE / PUBLIC PAGE
        */
-      await removeStorageFile(
-        pagePath,
-        "pages"
-      );
+      if (isR2PageUrl(pagePath)) {
+        await removeR2Page(pagePath);
+      } else {
+        await removeStorageFile(
+          pagePath,
+          "pages"
+        );
+      }
     }
 
     /*

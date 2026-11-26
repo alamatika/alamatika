@@ -33,8 +33,8 @@ function NewChapterContent() {
   const [locked, setLocked] = useState(false);
 
   const [pageImages, setPageImages] = useState<string[]>([]);
-  type UploadedPageFile = {
-  bucket: "pages" | "premium-pages";
+ type UploadedPageFile = {
+  bucket: "pages" | "premium-pages" | "r2-pages";
   path: string;
 };
 
@@ -141,6 +141,35 @@ const [selectedSeasonId, setSelectedSeasonId] =
     }
   }
 
+  async function removeR2Page(path: string) {
+  if (!path) return;
+
+  try {
+    const response = await fetch(
+      "/api/creator/r2-page-delete",
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ path }),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      console.error(
+        "R2 page cleanup failed:",
+        result?.error
+      );
+    }
+  } catch (error) {
+    console.error("R2 page cleanup error:", error);
+  }
+}
+
   async function removePremiumPage(path: string) {
   if (!path) return;
 
@@ -239,12 +268,11 @@ const [selectedSeasonId, setSelectedSeasonId] =
     setCoverImage("");
   }
 
-  async function uploadPages(
+
+async function uploadPages(
   e: React.ChangeEvent<HTMLInputElement>
 ) {
-  const files = Array.from(
-    e.target.files ?? []
-  );
+  const files = Array.from(e.target.files ?? []);
 
   if (files.length === 0) return;
 
@@ -253,43 +281,43 @@ const [selectedSeasonId, setSelectedSeasonId] =
   const uploadedUrls: string[] = [];
   const uploadedFiles: UploadedPageFile[] = [];
 
+  async function cleanupUploadedFiles() {
+    await Promise.all(
+      uploadedFiles.map(async (uploaded) => {
+        if (uploaded.bucket === "r2-pages") {
+          await removeR2Page(uploaded.path);
+        } else if (uploaded.bucket === "premium-pages") {
+          await removePremiumPage(uploaded.path);
+        } else {
+          await removeStorageFiles(
+            uploaded.bucket,
+            [uploaded.path]
+          );
+        }
+      })
+    );
+  }
+
   try {
     for (const file of files) {
-      const compressed =
-        await imageCompression(file, {
-          maxWidthOrHeight: 1800,
-          maxSizeMB: 2,
-          useWebWorker: true,
-          initialQuality: 0.95,
-        });
+      const compressed = await imageCompression(file, {
+        maxWidthOrHeight: 1800,
+        maxSizeMB: 2,
+        useWebWorker: true,
+        initialQuality: 0.95,
+      });
 
-      const extension =
-        file.name
-          .split(".")
-          .pop()
-          ?.toLowerCase() || "jpg";
+      const pageNumber = uploadedFiles.length + 1;
 
-      const pageNumber =
-        uploadedFiles.length + 1;
-
-      /*
-       * PREMIUM CHAPTER
-       * Upload through the secure Creator API.
-       */
       if (locked) {
-        const formData =
-          new FormData();
+        // PREMIUM CHAPTER
+        const formData = new FormData();
 
-        formData.append(
-          "file",
-          compressed
-        );
-
+        formData.append("file", compressed);
         formData.append(
           "chapterNumber",
           chapterNumber || "new"
         );
-
         formData.append(
           "pageNumber",
           String(pageNumber)
@@ -304,27 +332,10 @@ const [selectedSeasonId, setSelectedSeasonId] =
           }
         );
 
-        const result =
-          await response.json();
+        const result = await response.json();
 
         if (!response.ok) {
-          await Promise.all(
-  uploadedFiles.map(async (uploaded) => {
-    if (
-      uploaded.bucket ===
-      "premium-pages"
-    ) {
-      await removePremiumPage(
-        uploaded.path
-      );
-    } else {
-      await removeStorageFiles(
-        uploaded.bucket,
-        [uploaded.path]
-      );
-    }
-  })
-);
+          await cleanupUploadedFiles();
 
           alert(
             result?.error ??
@@ -334,126 +345,92 @@ const [selectedSeasonId, setSelectedSeasonId] =
           return;
         }
 
-        uploadedUrls.push(
-          result.previewUrl
-        );
+        uploadedUrls.push(result.previewUrl);
 
         uploadedFiles.push({
-          bucket:
-            "premium-pages",
+          bucket: "premium-pages",
           path: result.path,
         });
 
         continue;
       }
 
-      /*
-       * FREE CHAPTER
-       * Keep the existing public upload behavior.
-       */
-      const safeName =
-        `chapter-${chapterNumber || "new"}-page-${String(
-          pageNumber
-        ).padStart(2, "0")}-${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2)}.${extension}`;
+      // FREE CHAPTER — CLOUDFLARE R2
+      const formData = new FormData();
 
-      const { error } =
-        await supabase.storage
-          .from("pages")
-          .upload(
-            safeName,
-            compressed
-          );
-
-      if (error) {
-        await Promise.all(
-  uploadedFiles.map(async (uploaded) => {
-    if (
-      uploaded.bucket ===
-      "premium-pages"
-    ) {
-      await removePremiumPage(
-        uploaded.path
+      formData.append("file", compressed);
+      formData.append(
+        "chapterNumber",
+        chapterNumber || "new"
       );
-    } else {
-      await removeStorageFiles(
-        uploaded.bucket,
-        [uploaded.path]
+      formData.append(
+        "pageNumber",
+        String(pageNumber)
       );
-    }
-  })
-);
 
-        alert(error.message);
+      const response = await fetch(
+        "/api/creator/r2-page-upload",
+        {
+          method: "POST",
+          credentials: "include",
+          body: formData,
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        await cleanupUploadedFiles();
+
+        alert(
+          result?.error ??
+            "Failed to upload chapter page."
+        );
+
         return;
       }
 
-      const {
-        data: { publicUrl },
-      } = supabase.storage
-        .from("pages")
-        .getPublicUrl(
-          safeName
-        );
-
-      uploadedUrls.push(
-        publicUrl
-      );
+      uploadedUrls.push(result.publicUrl);
 
       uploadedFiles.push({
-        bucket: "pages",
-        path: safeName,
+        bucket: "r2-pages",
+        path: result.path,
       });
     }
 
-    setPageImages(
-      uploadedUrls
-    );
-
-    setPageFiles(
-      uploadedFiles
-    );
+    setPageImages(uploadedUrls);
+    setPageFiles(uploadedFiles);
 
     alert(
       locked
         ? "Premium pages uploaded!"
         : "Pages uploaded!"
     );
-
   } catch (error) {
     console.error(error);
 
-    await Promise.all(
-      uploadedFiles.map(
-        async (uploaded) => {
-          await supabase.storage
-            .from(uploaded.bucket)
-            .remove([
-              uploaded.path,
-            ]);
-        }
-      )
-    );
+    await cleanupUploadedFiles();
 
     alert(
       locked
         ? "Failed to upload premium manga pages."
         : "Failed to upload manga pages."
     );
-
   } finally {
     setUploadingPages(false);
     e.target.value = "";
   }
 }
 
-  async function removePage(index: number) {
+
+async function removePage(index: number) {
   const file = pageFiles[index];
 
   if (!file) return;
 
-  if (file.bucket === "premium-pages") {
+  if (file.bucket === "r2-pages") {
+    await removeR2Page(file.path);
+  } else if (file.bucket === "premium-pages") {
     try {
       const response = await fetch(
         "/api/creator/premium-page-delete",
@@ -461,8 +438,7 @@ const [selectedSeasonId, setSelectedSeasonId] =
           method: "POST",
           credentials: "include",
           headers: {
-            "Content-Type":
-              "application/json",
+            "Content-Type": "application/json",
           },
           body: JSON.stringify({
             path: file.path,
@@ -470,8 +446,7 @@ const [selectedSeasonId, setSelectedSeasonId] =
         }
       );
 
-      const result =
-        await response.json();
+      const result = await response.json();
 
       if (!response.ok) {
         alert(
@@ -482,10 +457,7 @@ const [selectedSeasonId, setSelectedSeasonId] =
       }
     } catch (error) {
       console.error(error);
-
-      alert(
-        "Failed to remove premium page."
-      );
+      alert("Failed to remove premium page.");
       return;
     }
   } else {
@@ -606,15 +578,12 @@ const { error } = await supabase
           : []
       );
 
-      await Promise.all(
+     await Promise.all(
   pageFiles.map(async (file) => {
-    if (
-      file.bucket ===
-      "premium-pages"
-    ) {
-      await removePremiumPage(
-        file.path
-      );
+    if (file.bucket === "r2-pages") {
+      await removeR2Page(file.path);
+    } else if (file.bucket === "premium-pages") {
+      await removePremiumPage(file.path);
     } else {
       await removeStorageFiles(
         file.bucket,
