@@ -16,8 +16,11 @@ export default function Navbar() {
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const [aboutMenuOpen, setAboutMenuOpen] = useState(false);
+const [aboutMenuOpen, setAboutMenuOpen] = useState(false);
 const aboutMenuRef = useRef<HTMLDivElement>(null);
+
+const [mangaMenuOpen, setMangaMenuOpen] = useState(false);
+const mangaMenuRef = useRef<HTMLDivElement>(null);
 
   const router = useRouter();
 
@@ -235,6 +238,13 @@ if (
 ) {
   setAboutMenuOpen(false);
 }
+
+if (
+  mangaMenuRef.current &&
+  !mangaMenuRef.current.contains(event.target as Node)
+) {
+  setMangaMenuOpen(false);
+}
   }
 
   document.addEventListener("mousedown", handleClickOutside);
@@ -288,11 +298,40 @@ function handleLogoClick() {
 
       <div className="hidden md:flex gap-8 text-sm md:text-base">
         <Link href="/" className="hover:text-yellow-400">Home</Link>
-        <Link href="/read" className="hover:text-yellow-400">Read</Link>
-        <Link href="/characters" className="hover:text-yellow-400">Characters</Link>
-        <Link href="/watch" className="hover:text-yellow-400">Watch</Link>
-        <Link href="/news" className="hover:text-yellow-400">News</Link>
-        <Link href="/community" className="hover:text-yellow-400">Community</Link>
+
+<div ref={mangaMenuRef} className="relative">
+  <button
+    onClick={() => setMangaMenuOpen(!mangaMenuOpen)}
+    className="hover:text-yellow-400 transition"
+  >
+    Manga ▼
+  </button>
+
+  {mangaMenuOpen && (
+    <div className="absolute mt-3 w-44 rounded-2xl bg-black/80 backdrop-blur-xl border border-yellow-500/40 shadow-2xl overflow-hidden">
+      <Link
+        href="/read"
+        onClick={() => setMangaMenuOpen(false)}
+        className="block px-5 py-4 hover:bg-zinc-800"
+      >
+        Read
+      </Link>
+
+      <Link
+        href="/watch"
+        onClick={() => setMangaMenuOpen(false)}
+        className="block px-5 py-4 hover:bg-zinc-800"
+      >
+        Watch
+      </Link>
+    </div>
+  )}
+</div>
+
+<Link href="/ai" className="hover:text-yellow-400">AI</Link>
+<Link href="/community" className="hover:text-yellow-400">Community</Link>
+<Link href="/news" className="hover:text-yellow-400">Updates</Link>
+<Link href="/promotions" className="hover:text-yellow-400">Promotions</Link>
         <div
   ref={aboutMenuRef}
   className="relative"
@@ -523,21 +562,48 @@ function handleLogoClick() {
       Home
     </Link>
 
-    <Link href="/read" onClick={() => setMobileMenuOpen(false)}>
+    <button
+  onClick={() => setMangaMenuOpen(!mangaMenuOpen)}
+  className="hover:text-yellow-400"
+>
+  Manga {mangaMenuOpen ? "▲" : "▼"}
+</button>
+
+{mangaMenuOpen && (
+  <div className="flex flex-col items-center gap-3">
+    <Link
+      href="/read"
+      onClick={() => {
+        setMobileMenuOpen(false);
+        setMangaMenuOpen(false);
+      }}
+    >
       Read
     </Link>
 
-    <Link href="/characters" onClick={() => setMobileMenuOpen(false)}>
-      Characters
+    <Link
+      href="/watch"
+      onClick={() => {
+        setMobileMenuOpen(false);
+        setMangaMenuOpen(false);
+      }}
+    >
+      Watch
     </Link>
+  </div>
+)}
 
-    <Link href="/watch" onClick={() => setMobileMenuOpen(false)}>
-  Watch
+    <Link href="/ai" onClick={() => setMobileMenuOpen(false)}>
+  AI
 </Link>
 
-    <Link href="/news" onClick={() => setMobileMenuOpen(false)}>
-      News
-    </Link>
+<Link href="/news" onClick={() => setMobileMenuOpen(false)}>
+  Updates
+</Link>
+
+<Link href="/promotions" onClick={() => setMobileMenuOpen(false)}>
+  Promotions
+</Link>
 
     <Link href="/community" onClick={() => setMobileMenuOpen(false)}>
       Community
